@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isUserIdle } from '../src/core/idle';
-import { mergeSettings } from '../src/core/settings';
+import { defaultSettings, mergeSettings, minIntervalFor } from '../src/core/settings';
 import { needsRefreshOnOpen, selectRefreshTargets, shouldRetryOnTabLoad, TAB_LOAD_RETRY_MS, withinCooldown } from '../src/core/refresh-policy';
 import { clampInterval } from '../src/options/logic';
-import type { AppSettings } from '../src/providers/types';
+import { PROVIDER_IDS } from '../src/providers/types';
 import { baseSnapshot } from '../src/providers/util';
 
 const NOW = new Date('2026-10-01T12:00:00Z');
@@ -41,14 +41,28 @@ describe('withinCooldown', () => {
   });
 });
 
-describe('litellm interval floor', () => {
-  it('raises stored litellm intervals to the floor and leaves other providers alone', () => {
-    const stored = { providers: { litellm: { enabled: true, intervalMin: 1 }, claude: { enabled: true, intervalMin: 1 }, zai: { enabled: true, intervalMin: 1 } } } as unknown as Partial<AppSettings>;
+describe('provider collection intervals', () => {
+  it.each(PROVIDER_IDS)('defaults %s to one minute without enabling it', (id) => {
+    const settings = mergeSettings(undefined);
+    expect(settings.providers[id]).toMatchObject({ enabled: false, intervalMin: 1 });
+  });
+
+  it.each(PROVIDER_IDS)('allows one minute in the %s options field', (id) => {
+    expect(clampInterval(1, minIntervalFor(id))).toBe(1);
+    expect(clampInterval(0, minIntervalFor(id))).toBe(1);
+  });
+
+  it.each(PROVIDER_IDS)('retains saved %s configuration while enforcing the one minute floor', (id) => {
+    const stored = defaultSettings();
+    stored.providers[id] = { ...stored.providers[id], enabled: true, intervalMin: 0, apiKey: 'fixture-key' };
     const merged = mergeSettings(stored);
-    expect(merged.providers.litellm.intervalMin).toBe(10);
-    expect(merged.providers.claude.intervalMin).toBe(5);
-    expect(merged.providers.zai.intervalMin).toBe(1);
-    expect(mergeSettings(undefined).providers.litellm.intervalMin).toBe(15);
+    expect(merged.providers[id]).toEqual({ ...stored.providers[id], intervalMin: 1 });
+  });
+
+  it.each([1, 17])('preserves an explicitly saved %s minute interval', (intervalMin) => {
+    const stored = defaultSettings();
+    stored.providers.litellm.intervalMin = intervalMin;
+    expect(mergeSettings(stored).providers.litellm.intervalMin).toBe(intervalMin);
   });
 
   it('clampInterval honors a provider minimum', () => {

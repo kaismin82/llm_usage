@@ -43,6 +43,7 @@ describe('custom provider UI integration', () => {
     const providers = await env.store.getProviders();
     expect(providers).toHaveLength(1);
     expect(providers[0].name).toBe('New Provider');
+    expect(providers[0].intervalMin).toBe(1);
     expect(env.request).toHaveBeenCalledWith({ origins: ['https://usage.example.com/*'] });
     expect(env.wire).toHaveBeenCalledTimes(1);
     expect(env.data.settings).toEqual(original.settings);

@@ -25,6 +25,7 @@ function snapshot(attemptedAgoMs: number): ProviderSnapshot {
 function installChrome(initial: ProviderSnapshot) {
   const settings = defaultSettings();
   settings.providers.claude.enabled = true;
+  settings.providers.claude.intervalMin = 3;
   const data: Record<string, unknown> = {
     [STORAGE_KEYS.settings]: settings,
     [STORAGE_KEYS.snapshots]: { claude: initial },

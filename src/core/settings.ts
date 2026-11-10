@@ -1,24 +1,22 @@
 import type { AppSettings, ProviderId, ProviderSettings } from '../providers/types';
 import { PROVIDER_IDS } from '../providers/types';
 
-const DEFAULT_INTERVALS: Record<ProviderId, number> = {
-  claude: 10,
-  chatgpt: 10,
-  zai: 3,
-  poe: 10,
-  litellm: 15,
-  openrouter: 10,
-  claude_platform: 10,
+const MIN_INTERVALS: Record<ProviderId, number> = {
+  claude: 1,
+  chatgpt: 1,
+  zai: 1,
+  poe: 1,
+  litellm: 1,
+  openrouter: 1,
+  claude_platform: 1,
 };
 
-const MIN_INTERVALS: Partial<Record<ProviderId, number>> = { claude: 5, chatgpt: 5, litellm: 10 };
-
 export function minIntervalFor(id: ProviderId): number {
-  return MIN_INTERVALS[id] ?? 1;
+  return MIN_INTERVALS[id];
 }
 
 function defaultProvider(id: ProviderId): ProviderSettings {
-  return { enabled: false, intervalMin: DEFAULT_INTERVALS[id] };
+  return { enabled: false, intervalMin: minIntervalFor(id) };
 }
 
 export function defaultSettings(): AppSettings {

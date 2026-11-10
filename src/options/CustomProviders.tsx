@@ -86,7 +86,7 @@ export function CustomProviders() {
   const [draft, setDraft] = useState<CustomProviderConfig | null>(null);
   const actions = useCustomActions();
   const add = () => setDraft({
-    id: crypto.randomUUID(), name: '', enabled: true, intervalMin: 10, endpoint: '',
+    id: crypto.randomUUID(), name: '', enabled: true, intervalMin: 1, endpoint: '',
     authMode: 'none', apiKey: '', headerName: 'X-API-Key', headers: {},
     windows: [newCustomWindow()], balancePath: '', balanceUnit: 'usd',
   });
