@@ -491,9 +491,28 @@ export function App() {
                 }
               />
             </label>
+            <label class="field">
+              <span class="field-label">부여 시작일 (UTC, 선택)</span>
+              <input
+                type="date"
+                class="input narrow"
+                value={ps.grantStart ?? ''}
+                onInput={(e) => updateProvider(id, { grantStart: (e.target as HTMLInputElement).value || undefined })}
+              />
+            </label>
+            <label class="field">
+              <span class="field-label">만료일 (UTC, 선택)</span>
+              <input
+                type="date"
+                class="input narrow"
+                value={ps.grantEnd ?? ''}
+                onInput={(e) => updateProvider(id, { grantEnd: (e.target as HTMLInputElement).value || undefined })}
+              />
+            </label>
             <p class="warning">
               Claude Platform(Anthropic API) 조직의 사용액입니다. claude.ai 구독 계정의 Extra usage와는
-              별개이며 합산되지 않습니다. 한도는 매월 1일(UTC)에 초기화되고 이월되지 않습니다. 0으로 두면 한도 없이 사용량만 표시합니다.
+              별개이며 합산되지 않습니다. 한도는 기본적으로 매월 1일(UTC)에 초기화되고 이월되지 않습니다. 플랜에 포함된 API 크레딧처럼 부여일부터 만료일까지만 쓸 수
+              있는 경우 두 날짜를 입력하면 그 기간의 사용액으로 계산합니다(기간이 지나면 월 기준으로 돌아갑니다). 0으로 두면 한도 없이 사용량만 표시합니다.
             </p>
             <ClaudePlatformDiagnostics
               apiKey={ps.apiKey ?? ''}

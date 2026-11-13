@@ -123,6 +123,9 @@ export interface ProviderSettings {
   accountId?: string;
   /** Claude Platform (Anthropic API) monthly spend limit in USD. Default 200; 0 hides the limit. */
   monthlyLimitUsd?: number;
+  /** Claude Platform grant span (YYYY-MM-DD, UTC). When both are set and today is inside, the limit applies to this span instead of the month. */
+  grantStart?: string;
+  grantEnd?: string;
 }
 
 export interface AppSettings {

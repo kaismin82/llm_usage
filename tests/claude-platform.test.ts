@@ -79,10 +79,50 @@ describe('claudePlatformAdapter', () => {
     expect(snapshot.balance).toBeUndefined();
   });
 
+  it('measures a configured grant span instead of the calendar month', async () => {
+    const ctx = makeCtx({
+      provider: 'claude_platform',
+      now: new Date('2026-11-05T00:00:00Z'),
+      providerSettings: { apiKey: 'k', monthlyLimitUsd: 200, grantStart: '2026-10-27', grantEnd: '2026-11-19' },
+      routes: [{ match: COST, reply: { json: page(['12715']) } }],
+    });
+    const snapshot = await claudePlatformAdapter.fetchSnapshot(ctx);
+    const url = ctx.calls.find((call) => call.url.startsWith(COST))?.url ?? '';
+    expect(url).toContain('starting_at=2026-10-27T00:00:00.000Z');
+    expect(url).toContain('ending_at=2026-11-19T00:00:00.000Z');
+    expect(snapshot.windows[0]).toMatchObject({ resetsAt: '2026-11-19T00:00:00.000Z', usedAmount: 127.15 });
+    expect(snapshot.windows[0].label).toContain('부여 기간');
+    expect(snapshot.balance?.label).toContain('남은 크레딧');
+  });
+
+  it('falls back to the calendar month once the grant span has ended', async () => {
+    const ctx = makeCtx({
+      provider: 'claude_platform',
+      now: new Date('2026-11-25T00:00:00Z'),
+      providerSettings: { apiKey: 'k', grantStart: '2026-10-27', grantEnd: '2026-11-19' },
+      routes: [{ match: COST, reply: { json: page(['100']) } }],
+    });
+    await claudePlatformAdapter.fetchSnapshot(ctx);
+    const url = ctx.calls.find((call) => call.url.startsWith(COST))?.url ?? '';
+    expect(url).toContain('starting_at=2026-11-01T00:00:00.000Z');
+  });
+
+  it('does not request the cost report on the 1st, when no UTC day is complete yet', async () => {
+    const ctx = makeCtx({
+      provider: 'claude_platform',
+      providerSettings: { apiKey: 'k' },
+      routes: [{ match: COST, reply: { status: 400, json: { error: { message: 'Invalid date range' } } } }],
+    });
+    const snapshot = await claudePlatformAdapter.fetchSnapshot(ctx);
+    expect(ctx.calls.some((call) => call.url.startsWith(COST))).toBe(false);
+    expect(snapshot.status).not.toBe('error');
+  });
+
   it('maps auth failures, rate limits and schema changes without inventing usage', async () => {
     const authCtx = makeCtx({
       provider: 'claude_platform',
       providerSettings: { apiKey: 'k' },
+      now: FINAL_BUCKET_NOW,
       routes: [{ match: COST, reply: { status: 401, json: { error: { type: 'authentication_error' } } } }],
     });
     expect(await claudePlatformAdapter.fetchSnapshot(authCtx)).toMatchObject({ status: 'auth_required', windows: [] });
@@ -90,6 +130,7 @@ describe('claudePlatformAdapter', () => {
     const limitCtx = makeCtx({
       provider: 'claude_platform',
       providerSettings: { apiKey: 'k' },
+      now: FINAL_BUCKET_NOW,
       routes: [{ match: COST, reply: { status: 429, headers: { 'retry-after': '30' } } }],
     });
     const limited = await claudePlatformAdapter.fetchSnapshot(limitCtx);
@@ -99,6 +140,7 @@ describe('claudePlatformAdapter', () => {
     const schemaCtx = makeCtx({
       provider: 'claude_platform',
       providerSettings: { apiKey: 'k' },
+      now: FINAL_BUCKET_NOW,
       routes: [{ match: COST, reply: { json: { data: [{ results: [{ amount: '1', currency: 'EUR' }] }] } } }],
     });
     expect(await claudePlatformAdapter.fetchSnapshot(schemaCtx)).toMatchObject({ status: 'schema_changed' });

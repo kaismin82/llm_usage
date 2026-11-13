@@ -1,4 +1,4 @@
-import type { HttpResult, ProviderAdapter, ProviderContext, ProviderSnapshot, UsageWindow } from './types';
+import type { HttpResult, ProviderAdapter, ProviderContext, ProviderSettings, ProviderSnapshot, UsageWindow } from './types';
 import {
   baseSnapshot,
   errorSnapshot,
@@ -28,6 +28,21 @@ function utcMonthBounds(now: Date): MonthBounds {
     start: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)),
     next: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)),
   };
+}
+
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Credits granted for a fixed span (e.g. the plan's API credit, which expires) do not follow the calendar month.
+ * When both dates are set and today falls inside [grantStart, grantEnd) in UTC, that span replaces the month.
+ */
+function grantBounds(settings: ProviderSettings, now: Date): MonthBounds | undefined {
+  const { grantStart, grantEnd } = settings;
+  if (!grantStart || !grantEnd || !DATE_ONLY.test(grantStart) || !DATE_ONLY.test(grantEnd)) return undefined;
+  const start = new Date(grantStart + 'T00:00:00Z');
+  const next = new Date(grantEnd + 'T00:00:00Z');
+  if (!(start.getTime() < next.getTime()) || now.getTime() < start.getTime() || now.getTime() >= next.getTime()) return undefined;
+  return { start, next };
 }
 
 function sumCostCents(res: HttpResult, nowMs: number): number | undefined {
@@ -96,12 +111,24 @@ async function estimateUncovered(get: ProviderContext['get'], apiKey: string, co
 
 const usdText = (value: number): string => '$' + value.toFixed(2);
 
+/** The API's own rejection text (error.message), shortened, so a 4xx is diagnosable from the panel. */
+function rejectionReason(res: HttpResult): string {
+  const body = isRecord(res.json) ? res.json : undefined;
+  const error = body?.error;
+  const message = isRecord(error) && typeof error.message === 'string' ? error.message
+    : typeof error === 'string' ? error
+    : typeof body?.message === 'string' ? body.message
+    : res.text;
+  const text = message.replace(/\s+/g, ' ').trim();
+  return text ? ': ' + text.slice(0, 160) : ': (응답 본문 없음)';
+}
+
 function httpError(res: HttpResult, now: Date, previous?: ProviderSnapshot): ProviderSnapshot | null {
   const status = statusFromHttp(res);
   if (!status) return null;
   const message = status === 'auth_required'
     ? '키가 거부되었습니다(401). 워크스페이스에 묶인 키는 사용량 조회 권한이 없습니다. Console → Settings → API Keys의 조직(기본) 스코프 키 또는 Settings → Admin keys의 Admin 키가 필요합니다'
-    : status === 'rate_limited' ? '요청 제한' : `사용량 조회 실패 (HTTP ${res.status})`;
+    : status === 'rate_limited' ? '요청 제한' : `사용량 조회 실패 (HTTP ${res.status})${rejectionReason(res)}`;
   return errorSnapshot('claude_platform', now, status, message, previous, retryAtFromHeaders(res, now));
 }
 
@@ -114,12 +141,17 @@ export const claudePlatformAdapter: ProviderAdapter = {
       if (!apiKey) return errorSnapshot('claude_platform', now, 'not_configured', 'Admin API key required', ctx.previous);
       const limitUsd = ctx.providerSettings.monthlyLimitUsd ?? DEFAULT_LIMIT_USD;
       const hasLimit = limitUsd > 0;
-      const { start, next } = utcMonthBounds(now);
+      const grant = grantBounds(ctx.providerSettings, now);
+      const { start, next } = grant ?? utcMonthBounds(now);
+      const period = grant ? '부여 기간' : '이번달';
 
       let cents: number | undefined;
       let coveredUntil: string | undefined;
       let page: string | undefined;
-      for (let request = 0; request < MAX_PAGES; request += 1) {
+      // The cost report only covers completed UTC days. On the 1st there is none yet and the API answers 400
+      // ("ending date must be after starting date"), so skip it; the usage report estimates that stretch.
+      const hasCompletedDay = now.getTime() - start.getTime() >= 86_400_000;
+      for (let request = 0; hasCompletedDay && request < MAX_PAGES; request += 1) {
         const url = `${COST_URL}?starting_at=${start.toISOString()}&ending_at=${next.toISOString()}&limit=31`
           + (page ? `&page=${encodeURIComponent(page)}` : '');
         const res = await ctx.get(url, {
@@ -150,8 +182,8 @@ export const claudePlatformAdapter: ProviderAdapter = {
       const usedUsd = confirmedUsd + estimatedUsd;
       // The label carries the split so the panel and the phone payload need no new fields.
       const label = showEstimate && gap.kind === 'estimated'
-        ? `이번달 (UTC) · 확정 ${usdText(confirmedUsd)} + ${when} 추정 ${usdText(gap.usd)}` + (gap.excluded > 0 ? ` (추정 제외 ${gap.excluded}개)` : '')
-        : gap.kind === 'unavailable' ? `이번달 (UTC) · 확정만 (${when} 추정 불가)` : '이번달 (UTC)';
+        ? `${period} (UTC) · 확정 ${usdText(confirmedUsd)} + ${when} 추정 ${usdText(gap.usd)}` + (gap.excluded > 0 ? ` (추정 제외 ${gap.excluded}개)` : '')
+        : gap.kind === 'unavailable' ? `${period} (UTC) · 확정만 (${when} 추정 불가)` : `${period} (UTC)`;
       const monthWindow: UsageWindow = {
         kind: 'month',
         label,
@@ -168,7 +200,7 @@ export const claudePlatformAdapter: ProviderAdapter = {
         // 이 값은 Claude Platform(Anthropic API) 조직의 사용액이며, claude.ai 구독 계정의
         // extra usage와는 별개입니다. 합산하지 않습니다.
         ...(hasLimit
-          ? { balance: { amount: Math.max(0, limitUsd - usedUsd), unit: 'usd' as const, label: showEstimate ? '남은 한도 (추정 포함)' : '남은 한도', limit: limitUsd, resetsAt: next.toISOString() } }
+          ? { balance: { amount: Math.max(0, limitUsd - usedUsd), unit: 'usd' as const, label: (grant ? '남은 크레딧' : '남은 한도') + (showEstimate ? ' (추정 포함)' : ''), limit: limitUsd, resetsAt: next.toISOString() } }
           : {}),
       };
     } catch (error) {
