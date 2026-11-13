@@ -337,7 +337,7 @@
     $('checked-at').textContent = checkedAt ? absolute(checkedAt) : '아직 없음';
     $('provider-count').textContent = providers.length + '개 제공업체';
     const fetched = providers.map((provider) => Date.parse(provider.fetchedAt)).filter(Number.isFinite);
-    $('updated').textContent = fetched.length ? age(new Date(Math.min(...fetched)).toISOString()) + ' 갱신' : '';
+    $('updated').textContent = fetched.length ? age(new Date(Math.max(...fetched)).toISOString()) + ' 갱신' : '';
     $('empty').hidden = providers.length > 0;
     $('empty-title').textContent = snapshot.data ? '표시할 제공업체가 없습니다.' : '첫 PC 전송을 기다리고 있어요.';
     $('empty-message').textContent = snapshot.data ? 'PC 확장 프로그램에서 사용할 제공업체를 활성화하세요. 이 화면에서는 계정을 설정하지 않습니다.' : '연결은 완료됐습니다. PC 확장 프로그램의 휴대폰 동기화를 켜면 수집된 사용량이 여기에 표시됩니다.';

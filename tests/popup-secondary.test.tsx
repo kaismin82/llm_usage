@@ -6,7 +6,7 @@ import { defaultSettings } from '../src/core/settings';
 import { STORAGE_KEYS } from '../src/core/store';
 import type { PhonePayload } from '../src/phone-relay/payload';
 import { extractSecondaryProviders } from '../src/phone-relay/secondary';
-import { SECONDARY_SNAPSHOTS_KEY, saveSecondarySnapshots } from '../src/phone-relay/store';
+import { RELAY_CONFIG_KEY, SECONDARY_SNAPSHOTS_KEY, saveSecondarySnapshots } from '../src/phone-relay/store';
 import type { ProviderSnapshot } from '../src/providers/types';
 import { onDom } from './custom-ui-helpers';
 
@@ -99,6 +99,20 @@ describe('popup secondary Claude card', () => {
     expect(card.querySelectorAll('[role="progressbar"]').length).toBeGreaterThanOrEqual(2);
     expect(card.textContent).toContain('$115.05');
     expect(card.textContent).not.toContain('6.87');
+  });
+
+  it('does not render this profile\'s own label again as a secondary card', async () => {
+    const env = installChrome();
+    env.data[RELAY_CONFIG_KEY] = { enabled: true, writeToken: 'relay-only-token', accountLabel: 'sub2' };
+    await saveSecondarySnapshots(extractSecondaryProviders([
+      sub2Claude,
+      { ...sub2Claude, id: 'claude#other', name: 'Claude · other' },
+    ]));
+    const ready = onDom(root, () => cardNames().includes('Claude · other'));
+    render(<App />, root);
+    await ready;
+
+    expect(cardNames()).not.toContain('Claude · sub2');
   });
 
   it('ignores a secondary snapshot stored by an older version instead of rendering it', async () => {
