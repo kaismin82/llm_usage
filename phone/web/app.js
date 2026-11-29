@@ -341,9 +341,15 @@
     $('empty').hidden = providers.length > 0;
     $('empty-title').textContent = snapshot.data ? '표시할 제공업체가 없습니다.' : '첫 PC 전송을 기다리고 있어요.';
     $('empty-message').textContent = snapshot.data ? 'PC 확장 프로그램에서 사용할 제공업체를 활성화하세요. 이 화면에서는 계정을 설정하지 않습니다.' : '연결은 완료됐습니다. PC 확장 프로그램의 휴대폰 동기화를 켜면 수집된 사용량이 여기에 표시됩니다.';
+    const subscriptions = providers.filter((provider) => SUBSCRIPTIONS.includes(baseId(provider.id)));
+    const customs = providers.filter((provider) => !BUILTINS.includes(baseId(provider.id)));
+    const antigravity = (provider) => /^antigravity/i.test(provider.name);
+    // Order: main subscriptions, labeled second accounts (Claude sub2), Antigravity, other custom providers.
     const cards = [
-      ...providers.filter((provider) => SUBSCRIPTIONS.includes(baseId(provider.id))),
-      ...providers.filter((provider) => !BUILTINS.includes(baseId(provider.id))),
+      ...subscriptions.filter((provider) => !provider.id.includes('#')),
+      ...subscriptions.filter((provider) => provider.id.includes('#')),
+      ...customs.filter(antigravity),
+      ...customs.filter((provider) => !antigravity(provider)),
     ];
     const costs = COSTS.map((id) => providers.find((provider) => baseId(provider.id) === id)).filter(Boolean);
     const fragment = document.createDocumentFragment();
@@ -364,10 +370,22 @@
     const available = providers.filter((provider) => grantCount(provider) > 0);
     $('grant-banner').hidden = available.length === 0;
     $('grant-banner').replaceChildren();
+    queueMicrotask(fitScreen);
     if (available.length) {
       const total = available.reduce((sum, provider) => sum + grantCount(provider), 0);
       $('grant-banner').append(element('span', 'grant-star', '★'), element('strong', '', '리셋권 ' + number.format(total) + '개'),
         ...available.map((provider) => element('span', 'chip chip-grant', provider.name + ' ×' + number.format(grantCount(provider)) + nextGrantExpiry(provider))));
+    }
+  }
+
+  // Tighten spacing step by step until the dashboard fits the viewport without page scroll.
+  function fitScreen() {
+    const app = document.querySelector('.app');
+    const levels = ['d1', 'd2', 'd3'];
+    levels.forEach((level) => app.classList.remove(level));
+    for (const level of levels) {
+      if (document.documentElement.scrollHeight <= window.innerHeight) break;
+      app.classList.add(level);
     }
   }
 
@@ -543,6 +561,7 @@
     $('reader-key').focus();
   });
   $('refresh').addEventListener('click', () => { void fetchSnapshot(); });
+  window.addEventListener('resize', fitScreen);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       clearTimer();

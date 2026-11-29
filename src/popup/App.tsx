@@ -51,6 +51,7 @@ export function App() {
   const [customRefreshError, setCustomRefreshError] = useState('');
   const [secondarySnapshots, setSecondarySnapshots] = useState<SecondarySnapshots>({});
   const [ownLabel, setOwnLabel] = useState('main');
+  const popupRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
     const [s, sn, ev, sec, relay] = await Promise.all([getSettings(), getSnapshots(), getEvents(), getSecondarySnapshots(), getRelayConfig()]);
@@ -115,6 +116,21 @@ export function App() {
       return Date.parse(s.fetchedAt) > Date.parse(oldest) ? oldest : s.fetchedAt;
     }, null);
 
+  useEffect(() => {
+    const root = popupRef.current;
+    if (!root) return;
+    const fit = () => {
+      root.classList.remove('d1', 'd2', 'd3');
+      for (const level of ['d1', 'd2', 'd3']) {
+        if (document.documentElement.scrollHeight <= window.innerHeight) break;
+        root.classList.add(level);
+      }
+    };
+    fit();
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  });
+
   const handleRefresh = () => {
     requestRefresh();
     setCustomRefreshError('');
@@ -127,7 +143,7 @@ export function App() {
   const handleSettings = () => { chrome.runtime.openOptionsPage(); };
 
   return (
-    <div class="popup">
+    <div class="popup" ref={popupRef}>
       <header class="hdr">
         <span class="logo" aria-hidden="true" />
         <h1 class="title">LLM Usage</h1>
@@ -185,6 +201,8 @@ export function App() {
         </section>
       )}
 
+      <CustomProviderCards providers={custom.providers} snapshots={custom.snapshots} now={now} settings={settings} />
+
       {enabledCost.length > 0 && (
         <section>
           <CostTable
@@ -195,7 +213,6 @@ export function App() {
           />
         </section>
       )}
-      <CustomProviderCards providers={custom.providers} snapshots={custom.snapshots} now={now} settings={settings} />
       {(custom.error || customRefreshError) && <p class="custom-error" role="alert">{custom.error || customRefreshError}</p>}
     </div>
   );

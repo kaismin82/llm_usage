@@ -271,3 +271,26 @@ h1 { font-size: 16px; }
 .dashboard-footer { margin-top: var(--space-2); }
 .dashboard-footer p + p { margin-top: var(--space-2); }
 @media (min-width: 640px) { .app { padding-top: var(--space-4); } }
+
+/* One-screen fit: wide screens use two columns; d1-d3 are applied by fitScreen() only when content overflows. */
+@media (min-width: 700px) {
+  .app { max-width: 1000px; }
+  #providers { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--space-2); align-items: start; }
+  #providers .cost-table { grid-column: 1 / -1; }
+}
+.app.d1 .header { margin-bottom: 4px; min-height: 32px; }
+.app.d1 .icon-button { min-height: 32px; min-width: 32px; }
+.app.d1 .grant-banner { padding-block: 3px; margin-bottom: 4px; }
+.app.d1 .provider-card.compact { padding: 5px 10px; margin-bottom: 4px; }
+.app.d1 .card-head { margin-bottom: 3px; }
+.app.d1 .rows { row-gap: 3px; }
+.app.d1 .extra-row, .app.d1 .rows + .extra-row { margin-top: 3px; padding-top: 3px; }
+.app.d1 .cost-row { padding-block: 3px; }
+.app.d1 .more { margin-top: 4px; }
+.app.d1 .more > summary { min-height: 28px; }
+.app.d2 .card-head .avatar, .app.d2 .cost-name .avatar { width: 18px; height: 18px; }
+.app.d2 .provider-card.compact { padding: 3px 8px; margin-bottom: 3px; }
+.app.d2 .card-head { margin-bottom: 2px; min-height: 18px; }
+.app.d2 .rows { row-gap: 2px; }
+.app.d2 .cost-trend { display: none; }
+.app.d3 .app, .app.d3 { zoom: 0.88; }

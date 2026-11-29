@@ -61,6 +61,8 @@ function CustomCard({ provider, snapshot, now, settings, error }: {
   </article>;
 }
 
+const isAntigravity = (p: CustomProviderConfig) => p.name.toLowerCase().startsWith('antigravity');
+
 export function CustomProviderCards({ providers, snapshots, now, settings }: {
   readonly providers: readonly CustomProviderConfig[]; readonly snapshots: Record<string, CustomSnapshot>;
   readonly now: Date; readonly settings: AppSettings;
@@ -80,7 +82,7 @@ export function CustomProviderCards({ providers, snapshots, now, settings }: {
     }
   }, [providers, snapshots]);
   return <section aria-label="Custom providers">
-    {providers.filter((p) => p.enabled).map((provider) => <CustomCard key={provider.id} provider={provider}
+    {providers.filter((p) => p.enabled).sort((a, b) => Number(isAntigravity(b)) - Number(isAntigravity(a))).map((provider) => <CustomCard key={provider.id} provider={provider}
       snapshot={snapshots[provider.id]} now={now} settings={settings} error={errors[provider.id]} />)}
   </section>;
 }

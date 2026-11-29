@@ -561,3 +561,8 @@ summary:focus-visible {
   gap: 5px;
   white-space: nowrap;
 }
+
+/* Fit the dashboard in the panel height: App.tsx adds d1..d3 only while content overflows. */
+.popup.d1 { zoom: 0.94; }
+.popup.d2 { zoom: 0.88; }
+.popup.d3 { zoom: 0.82; }
