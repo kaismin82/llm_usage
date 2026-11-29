@@ -3,6 +3,7 @@ import { chatgptAdapter } from '../providers/chatgpt';
 import { claudeAdapter } from '../providers/claude';
 import { claudePlatformAdapter } from '../providers/claude-platform';
 import { litellmAdapter } from '../providers/litellm';
+import { openaiPlatformAdapter } from '../providers/openai-platform';
 import { openrouterAdapter } from '../providers/openrouter';
 import { poeAdapter } from '../providers/poe';
 import { zaiAdapter } from '../providers/zai';
@@ -15,4 +16,5 @@ export const ADAPTERS: Record<ProviderId, ProviderAdapter> = {
   litellm: litellmAdapter,
   openrouter: openrouterAdapter,
   claude_platform: claudePlatformAdapter,
+  openai_platform: openaiPlatformAdapter,
 };

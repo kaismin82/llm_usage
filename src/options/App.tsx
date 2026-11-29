@@ -42,6 +42,7 @@ type FocusedKeys = Partial<Record<ProviderId, boolean>>;
 
 const SITE_LINKS: Partial<Record<ProviderId, { url: string; label: string }>> = {
   claude_platform: { url: 'https://platform.claude.com/settings/admin-keys', label: 'Admin 키 발급' },
+  openai_platform: { url: 'https://platform.openai.com/settings/organization/admin-keys', label: 'Admin 키 발급' },
   claude: { url: 'https://claude.ai/', label: 'claude.ai 열기' },
   chatgpt: { url: 'https://chatgpt.com/', label: 'chatgpt.com 열기' },
 };
@@ -492,6 +493,21 @@ export function App() {
               />
             </label>
             <label class="field">
+              <span class="field-label">충전일 (매달, 1-28일 UTC, 비우면 매월 1일)</span>
+              <input
+                type="number"
+                class="input narrow"
+                min={1}
+                max={28}
+                step={1}
+                value={ps.cycleDay ?? ''}
+                onInput={(e) => {
+                  const day = Math.round(Number((e.target as HTMLInputElement).value));
+                  updateProvider(id, { cycleDay: day >= 1 && day <= 28 ? day : undefined });
+                }}
+              />
+            </label>
+            <label class="field">
               <span class="field-label">부여 시작일 (UTC, 선택)</span>
               <input
                 type="date"
@@ -511,7 +527,7 @@ export function App() {
             </label>
             <p class="warning">
               Claude Platform(Anthropic API) 조직의 사용액입니다. claude.ai 구독 계정의 Extra usage와는
-              별개이며 합산되지 않습니다. 한도는 기본적으로 매월 1일(UTC)에 초기화되고 이월되지 않습니다. 플랜에 포함된 API 크레딧처럼 부여일부터 만료일까지만 쓸 수
+              별개이며 합산되지 않습니다. 한도는 충전일(기본 매월 17일 UTC)마다 초기화되고 이월되지 않으며, 충전일을 비우면 매월 1일(UTC)에 초기화됩니다. 플랜에 포함된 API 크레딧처럼 부여일부터 만료일까지만 쓸 수
               있는 경우 두 날짜를 입력하면 그 기간의 사용액으로 계산합니다(기간이 지나면 월 기준으로 돌아갑니다). 0으로 두면 한도 없이 사용량만 표시합니다.
             </p>
             <ClaudePlatformDiagnostics
@@ -529,6 +545,40 @@ export function App() {
                 Admin 키입니다(조직 admin 권한 필요, 조직 없는 개인 계정은 발급 불가).
               </p>
             )}
+          </div>
+        );
+      case 'openai_platform':
+        return (
+          <div class="provider-fields">
+            {apiKeyInput('Admin API 키 (sk-admin-)')}
+            <label class="field">
+              <span class="field-label">월 크레딧 (USD, 비우면 미설정)</span>
+              <input
+                type="number"
+                class="input narrow"
+                min={0}
+                step={1}
+                value={ps.monthlyLimitUsd ?? ''}
+                onInput={(e) => {
+                  const raw = (e.target as HTMLInputElement).value;
+                  updateProvider(id, { monthlyLimitUsd: raw === '' ? undefined : Math.max(0, Number(raw) || 0) });
+                }}
+              />
+            </label>
+            <label class="field">
+              <span class="field-label">프로젝트 ID (선택, 비우면 조직 전체)</span>
+              <input
+                type="text"
+                class="input"
+                placeholder="proj_..."
+                value={ps.projectId ?? ''}
+                onInput={(e) => updateProvider(id, { projectId: (e.target as HTMLInputElement).value.trim() || undefined })}
+              />
+            </label>
+            <p class="warning">
+              OpenAI Platform(API) 조직의 사용액입니다. ChatGPT 구독과는 별개입니다. 달력 월(UTC) 기준으로 집계하며 매월 1일(UTC)에 초기화되고 이월되지 않는 것으로 계산합니다.
+              월 크레딧을 입력하지 않으면 남은 크레딧은 "미설정"으로 표시하고 사용액만 보여 줍니다. 비용 조회에는 Admin API 키가 필요하며 일반 프로젝트 키는 거부됩니다.
+            </p>
           </div>
         );
       case 'openrouter':

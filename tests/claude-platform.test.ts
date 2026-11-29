@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { defaultSettings } from '../src/core/settings';
 import { claudePlatformAdapter } from '../src/providers/claude-platform';
-import { makeCtx } from './helpers';
+import { makeCtx as makeBaseCtx, type MakeCtxOptions } from './helpers';
+
+// Default settings carry the owner's cycleDay (17); these suites exercise the calendar month unless a test opts in.
+const makeCtx = (opts: MakeCtxOptions) => makeBaseCtx({ ...opts, providerSettings: { cycleDay: undefined, ...opts.providerSettings } });
 
 const COST = 'https://api.anthropic.com/v1/organizations/cost_report';
 const FINAL_BUCKET_NOW = new Date('2026-10-02T00:00:00Z');
@@ -244,6 +248,68 @@ describe('claudePlatformAdapter', () => {
       expect(ctx.calls[1]?.url).toContain('bucket_width=1d');
       expect(ctx.calls[1]?.url).toContain('ending_at=2026-11-01T00:00:00.000Z');
       expect(snapshot.windows[0]?.label).toBe('이번달 (UTC) · 확정 $23.62 + 미반영 구간 추정 $10.00');
+    });
+  });
+
+  describe('recurring credit cycle (cycleDay)', () => {
+    const emptyDays = (endingAt: string) => ({ data: [{ starting_at: '2026-10-17T00:00:00Z', ending_at: endingAt, results: [{ amount: '20000', currency: 'USD' }] }], has_more: false, next_page: null });
+    const run = async (now: string, settings: Record<string, unknown>, json: unknown = emptyDays(now)) => {
+      const ctx = makeCtx({ provider: 'claude_platform', now: new Date(now), providerSettings: { apiKey: 'k', monthlyLimitUsd: 200, ...settings }, routes: [{ match: COST, reply: { json } }] });
+      const snapshot = await claudePlatformAdapter.fetchSnapshot(ctx);
+      return { snapshot, url: ctx.calls.find((call) => call.url.startsWith(COST))?.url ?? '' };
+    };
+
+    it('on 2026-11-16 measures 10-17..11-17, shows the spent credit and resets on the 17th', async () => {
+      const { snapshot, url } = await run('2026-11-16T00:00:00Z', { cycleDay: 17 });
+      expect(url).toContain('starting_at=2026-10-17T00:00:00.000Z');
+      expect(url).toContain('ending_at=2026-11-17T00:00:00.000Z');
+      expect(snapshot.windows[0]).toMatchObject({ usedAmount: 200, usedPercent: 100, resetsAt: '2026-11-17T00:00:00.000Z', windowSeconds: 31 * 86400, label: '이번 주기 (매달 17일, UTC)' });
+      expect(snapshot.balance).toMatchObject({ amount: 0, limit: 200, resetsAt: '2026-11-17T00:00:00.000Z' });
+    });
+
+    it('on 2026-11-17 starts a fresh cycle 11-17..12-17 with the full credit', async () => {
+      const { snapshot, url } = await run('2026-11-17T00:00:00Z', { cycleDay: 17 });
+      expect(url).toBe(''); // no completed UTC day in the new cycle yet
+      expect(snapshot.windows[0]).toMatchObject({ usedAmount: 0, resetsAt: '2026-12-17T00:00:00.000Z', windowSeconds: 30 * 86400 });
+      expect(snapshot.balance).toMatchObject({ amount: 200, resetsAt: '2026-12-17T00:00:00.000Z' });
+    });
+
+    it('handles month-length and year edges', async () => {
+      const jan31 = await run('2026-01-31T00:00:00Z', { cycleDay: 28 });
+      expect(jan31.url).toContain('starting_at=2026-01-28T00:00:00.000Z');
+      expect(jan31.url).toContain('ending_at=2026-02-28T00:00:00.000Z');
+      const feb = await run('2026-02-10T00:00:00Z', { cycleDay: 28 });
+      expect(feb.url).toContain('starting_at=2026-01-28T00:00:00.000Z');
+      expect(feb.snapshot.windows[0]?.resetsAt).toBe('2026-02-28T00:00:00.000Z');
+      const newYear = await run('2026-01-05T00:00:00Z', { cycleDay: 17 });
+      expect(newYear.url).toContain('starting_at=2025-12-17T00:00:00.000Z');
+      expect(newYear.snapshot.windows[0]?.resetsAt).toBe('2026-01-17T00:00:00.000Z');
+    });
+
+    it('lets a grant span that covers today win over the cycle', async () => {
+      const { snapshot, url } = await run('2026-11-05T00:00:00Z', { cycleDay: 17, grantStart: '2026-10-27', grantEnd: '2026-11-19' });
+      expect(url).toContain('starting_at=2026-10-27T00:00:00.000Z');
+      expect(snapshot.windows[0]?.label).toContain('부여 기간');
+    });
+
+    it('uses the cycle, not the calendar month, once the grant end day (exclusive) is reached', async () => {
+      const { snapshot, url } = await run('2026-11-16T00:00:00Z', { cycleDay: 17, grantStart: '2026-10-17', grantEnd: '2026-11-16' });
+      expect(url).toContain('starting_at=2026-10-17T00:00:00.000Z');
+      expect(snapshot.windows[0]?.resetsAt).toBe('2026-11-17T00:00:00.000Z');
+    });
+
+    it('keeps the calendar month when cycleDay is unset or invalid', async () => {
+      for (const cycleDay of [undefined, 0, 29, 17.5]) {
+        const { url } = await run('2026-11-16T00:00:00Z', { cycleDay });
+        expect(url).toContain('starting_at=2026-11-01T00:00:00.000Z');
+      }
+    });
+
+    it('defaults the Claude Platform settings to the 17th and a $200 credit; other providers have no cycleDay', () => {
+      const providers = defaultSettings().providers;
+      expect(providers.claude_platform).toMatchObject({ cycleDay: 17, monthlyLimitUsd: 200 });
+      expect(providers.openai_platform.cycleDay).toBeUndefined();
+      expect(providers.openrouter.cycleDay).toBeUndefined();
     });
   });
 });

@@ -5,10 +5,10 @@
   const TIMEOUT_MS = 12_000;
   const STALE_MS = 15 * 60_000;
   const STORAGE_KEY = 'llm-usage.reader-token';
-  const BUILTINS = ['claude', 'chatgpt', 'zai', 'openrouter', 'litellm', 'poe', 'claude_platform'];
+  const BUILTINS = ['claude', 'chatgpt', 'zai', 'openrouter', 'litellm', 'poe', 'claude_platform', 'openai_platform'];
   const SUBSCRIPTIONS = ['claude', 'chatgpt', 'zai'];
-  const COSTS = ['openrouter', 'litellm', 'poe', 'claude_platform'];
-  const LETTERS = { claude: 'C', chatgpt: 'G', zai: 'Z', openrouter: 'O', litellm: 'L', poe: 'P', claude_platform: 'P' };
+  const COSTS = ['openrouter', 'litellm', 'poe', 'claude_platform', 'openai_platform'];
+  const LETTERS = { claude: 'C', chatgpt: 'G', zai: 'Z', openrouter: 'O', litellm: 'L', poe: 'P', claude_platform: 'P', openai_platform: 'A' };
   const STATUS = {
     ok: '정상', stale: '갱신 지연', auth_required: 'PC에서 로그인 필요',
     challenge: 'PC에서 Cloudflare 확인', rate_limited: '요청 제한',
@@ -267,6 +267,24 @@
     return card;
   }
 
+  function costTrend(provider) {
+    const days = provider.windows.filter((item) => item.kind === 'daily_cost' && typeof item.usedAmount === 'number');
+    if (!days.length) return null;
+    const max = Math.max(...days.map((item) => item.usedAmount));
+    const box = element('div', 'cost-trend');
+    box.setAttribute('role', 'img');
+    box.setAttribute('aria-label', '일별 비용 추이 ' + days.length + '일, 최대 ' + compactAmount(max, 'usd'));
+    const bars = element('span', 'trend-bars');
+    for (const item of days) {
+      const bar = element('span', 'trend-bar');
+      bar.style.height = (max > 0 ? Math.max(4, Math.round(item.usedAmount / max * 100)) : 4) + '%';
+      bar.title = item.label + ' ' + compactAmount(item.usedAmount, 'usd');
+      bars.append(bar);
+    }
+    box.append(element('span', '', '일별 (UTC)'), bars, element('span', '', '최대 ' + compactAmount(max, 'usd')));
+    return box;
+  }
+
   function costTable(providers) {
     const card = element('section', 'card provider-card compact cost-table');
     card.setAttribute('aria-label', 'API 비용 · 포인트');
@@ -299,8 +317,10 @@
           const remaining = provider.balance.amount / provider.balance.limit * 100;
           balance.append(meter(remaining, '잔액 ' + number.format(Math.round(remaining)) + '% 남음', 100 - remaining));
         }
-      } else balance.append(element('span', 'text-muted', '미제공'));
+      } else balance.append(element('span', 'text-muted', provider.windows.some((item) => item.label.includes('크레딧 미설정')) ? '미설정' : '미제공'));
       row.append(balance);
+      const trend = costTrend(provider);
+      if (trend) row.append(trend);
       card.append(row);
     }
     return card;

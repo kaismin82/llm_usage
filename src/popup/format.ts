@@ -118,6 +118,7 @@ export const PROVIDER_LABELS: Record<string, string> = {
   litellm: 'LiteLLM',
   openrouter: 'OpenRouter',
   claude_platform: 'Claude Platform',
+  openai_platform: 'OpenAI Platform',
 };
 
 export function formatShortDate(iso: string): string {

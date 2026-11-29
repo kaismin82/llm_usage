@@ -230,7 +230,7 @@ describe('needsApiKey', () => {
 describe('PROVIDER_ORDER', () => {
   it('lists all providers in the correct order', () => {
     expect(PROVIDER_ORDER).toEqual([
-      'claude', 'chatgpt', 'zai', 'poe', 'litellm', 'openrouter', 'claude_platform',
+      'claude', 'chatgpt', 'zai', 'poe', 'litellm', 'openrouter', 'claude_platform', 'openai_platform',
     ]);
   });
 });

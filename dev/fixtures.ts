@@ -145,7 +145,19 @@ function healthy(now: Date): Record<ProviderId, ProviderSnapshot> {
     windows: [{ kind: 'month', label: '이번달 (UTC)', unit: 'usd', usedAmount: 96.4, limitAmount: 200, usedPercent: 48.2, resetsAt: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString(), windowSeconds: 2678400, periodTz: 'UTC' }],
     balance: { amount: 103.6, unit: 'usd', label: '남은 한도', limit: 200, resetsAt: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString() },
   };
-  return { claude, chatgpt, zai, poe, litellm, openrouter, claude_platform: claudePlatform };
+  const monthStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
+  const nextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString();
+  const spendByDay = [0.4, 1.2, 0.0, 2.8, 3.1, 0.9, 1.5, 4.2, 2.2, 0.6];
+  const openaiPlatform: ProviderSnapshot = {
+    ...base('openai_platform', now),
+    windows: [
+      { kind: 'day', label: '오늘 (UTC)', unit: 'usd', usedAmount: 0.6, periodTz: 'UTC' },
+      { kind: 'week', label: '이번주 (UTC)', unit: 'usd', usedAmount: 6.8, periodTz: 'UTC' },
+      { kind: 'month', label: '이번달 (UTC) · 월 크레딧 미설정', unit: 'usd', usedAmount: 16.9, resetsAt: nextMonth, windowSeconds: 2592000, periodTz: 'UTC' },
+      ...spendByDay.map((usd, index): ProviderSnapshot['windows'][number] => ({ kind: 'daily_cost', label: new Date(monthStart + index * DAY).toISOString().slice(0, 10), unit: 'usd', usedAmount: usd, periodTz: 'UTC' })),
+    ],
+  };
+  return { claude, chatgpt, zai, poe, litellm, openrouter, claude_platform: claudePlatform, openai_platform: openaiPlatform };
 }
 
 function failing(now: Date): Record<ProviderId, ProviderSnapshot> {
@@ -164,6 +176,7 @@ function failing(now: Date): Record<ProviderId, ProviderSnapshot> {
     poe: ok.poe,
     litellm: errorOf(ok.litellm, 'rate_limited', 'HTTP 429'),
     claude_platform: errorOf(ok.claude_platform, 'auth_required', 'invalid admin key'),
+    openai_platform: errorOf(ok.openai_platform, 'auth_required', 'invalid admin key'),
     openrouter: { ...base('openrouter', now), status: 'not_configured', error: { code: 'not_configured', message: 'API key required' } },
   };
 }

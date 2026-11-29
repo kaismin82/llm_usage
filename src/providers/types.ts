@@ -1,6 +1,6 @@
-export type ProviderId = 'claude' | 'chatgpt' | 'zai' | 'poe' | 'litellm' | 'openrouter' | 'claude_platform';
+export type ProviderId = 'claude' | 'chatgpt' | 'zai' | 'poe' | 'litellm' | 'openrouter' | 'claude_platform' | 'openai_platform';
 
-export const PROVIDER_IDS: ProviderId[] = ['claude', 'chatgpt', 'zai', 'poe', 'litellm', 'openrouter', 'claude_platform'];
+export const PROVIDER_IDS: ProviderId[] = ['claude', 'chatgpt', 'zai', 'poe', 'litellm', 'openrouter', 'claude_platform', 'openai_platform'];
 
 export type WindowKind =
   | 'session_5h'
@@ -10,7 +10,9 @@ export type WindowKind =
   | 'day'
   | 'week'
   | 'month'
-  | 'budget';
+  | 'budget'
+  /** One UTC day of spend (label = YYYY-MM-DD). Daily-trend entries; never carry resetsAt. */
+  | 'daily_cost';
 
 export type WindowUnit = 'percent' | 'usd' | 'credits' | 'points' | 'calls' | 'tokens';
 
@@ -121,11 +123,15 @@ export interface ProviderSettings {
   showFiveHour?: boolean;
   orgId?: string;
   accountId?: string;
-  /** Claude Platform (Anthropic API) monthly spend limit in USD. Default 200; 0 hides the limit. */
+  /** Monthly spend limit / credit in USD. Claude Platform defaults to 200 (0 hides it); OpenAI Platform has no default: unset = credit unknown. */
   monthlyLimitUsd?: number;
   /** Claude Platform grant span (YYYY-MM-DD, UTC). When both are set and today is inside, the limit applies to this span instead of the month. */
   grantStart?: string;
   grantEnd?: string;
+  /** Claude Platform recurring credit cycle: day of month (1-28, UTC) the credit is topped up. Used when no grant span covers today; unset = calendar month. */
+  cycleDay?: number;
+  /** OpenAI Platform: restrict costs to this project (proj_...). Empty = whole organization. */
+  projectId?: string;
 }
 
 export interface AppSettings {

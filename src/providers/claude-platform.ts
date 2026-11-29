@@ -30,6 +30,15 @@ function utcMonthBounds(now: Date): MonthBounds {
   };
 }
 
+/** Recurring top-up cycle: [cycleDay this month, cycleDay next month) in UTC, or the previous cycle before cycleDay. */
+function cycleBounds(settings: ProviderSettings, now: Date): MonthBounds | undefined {
+  const day = settings.cycleDay;
+  if (day === undefined || !Number.isInteger(day) || day < 1 || day > 28) return undefined;
+  const year = now.getUTCFullYear();
+  const month = now.getUTCMonth() + (now.getUTCDate() >= day ? 0 : -1);
+  return { start: new Date(Date.UTC(year, month, day)), next: new Date(Date.UTC(year, month + 1, day)) };
+}
+
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
@@ -142,8 +151,11 @@ export const claudePlatformAdapter: ProviderAdapter = {
       const limitUsd = ctx.providerSettings.monthlyLimitUsd ?? DEFAULT_LIMIT_USD;
       const hasLimit = limitUsd > 0;
       const grant = grantBounds(ctx.providerSettings, now);
-      const { start, next } = grant ?? utcMonthBounds(now);
-      const period = grant ? '부여 기간' : '이번달';
+      const cycle = grant ? undefined : cycleBounds(ctx.providerSettings, now);
+      const { start, next } = grant ?? cycle ?? utcMonthBounds(now);
+      const period = grant ? '부여 기간 (UTC)'
+        : cycle ? `이번 주기 (매달 ${ctx.providerSettings.cycleDay}일, UTC)`
+        : '이번달 (UTC)';
 
       let cents: number | undefined;
       let coveredUntil: string | undefined;
@@ -182,8 +194,8 @@ export const claudePlatformAdapter: ProviderAdapter = {
       const usedUsd = confirmedUsd + estimatedUsd;
       // The label carries the split so the panel and the phone payload need no new fields.
       const label = showEstimate && gap.kind === 'estimated'
-        ? `${period} (UTC) · 확정 ${usdText(confirmedUsd)} + ${when} 추정 ${usdText(gap.usd)}` + (gap.excluded > 0 ? ` (추정 제외 ${gap.excluded}개)` : '')
-        : gap.kind === 'unavailable' ? `${period} (UTC) · 확정만 (${when} 추정 불가)` : `${period} (UTC)`;
+        ? `${period} · 확정 ${usdText(confirmedUsd)} + ${when} 추정 ${usdText(gap.usd)}` + (gap.excluded > 0 ? ` (추정 제외 ${gap.excluded}개)` : '')
+        : gap.kind === 'unavailable' ? `${period} · 확정만 (${when} 추정 불가)` : period;
       const monthWindow: UsageWindow = {
         kind: 'month',
         label,

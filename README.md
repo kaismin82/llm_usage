@@ -11,6 +11,7 @@
 | LiteLLM | 일 / 주 / 월 비용(UTC), 남은 예산 | 가상키 또는 관리키 |
 | OpenRouter | 일 / 주 / 월 비용(UTC), 남은 크레딧 | API 키 또는 관리키 |
 | Claude Platform (API) | 이번달 사용액과 남은 월 한도(UTC 달력 기준, 이월 없음) | Anthropic Admin API 키 |
+| OpenAI Platform (API) | 오늘 / 이번주 / 이번달 비용(UTC), 일별 추이, 남은 월 크레딧(월 크레딧을 입력한 경우) | OpenAI Admin API 키 |
 
 - 확장 아이콘을 누르면 Chrome 사이드 패널이 열립니다(기본은 브라우저 오른쪽). 폭은 패널 폭에 맞춰 가변(최소 320px)이고 높이는 창 높이를 따릅니다. 패널의 좌/우 위치는 Chrome 설정을 따르며 확장이 강제할 수 없습니다.
 - 읽기 전용입니다. GET 요청만 보내며 reset 권을 소모하는 API는 코드가 호출하지 못하게 막혀 있습니다(`src/core/allowlist.ts`, `tests/allowlist.test.ts`).
@@ -63,6 +64,7 @@ npm run build
 | LiteLLM | 1 | 1 |
 | OpenRouter | 1 | 1 |
 | Claude Platform (API) | 1 | 1 |
+| OpenAI Platform (API) | 1 | 1 |
 | Custom provider | 1 | 1 (최대 60) |
 
 - v0.3.5부터 새 설정의 기본 주기와 최소 주기는 모두 1분입니다. 기존에 저장한 더 긴 주기는 유지되므로 각 수집 프로필의 옵션에서 활성 제공업체의 주기를 1분으로 바꾸고 저장하세요. Custom provider는 자체 편집기의 **저장 및 조회**로 따로 저장합니다. 비활성 제공업체를 켤 필요는 없습니다.
@@ -142,6 +144,7 @@ PC 확장 -> 로컬 릴레이 127.0.0.1:8770 (POST /api/ingest) -> Tailscale -> 
 |---|---|
 | `npm run dev` | Chrome 확장 없이 일반 탭에서 팝업/옵션 UI를 샘플 데이터로 미리보기 (`/dev/index.html`) |
 | `npm run phone` | 휴대폰 릴레이 서버 실행 (`scripts/phone-relay.ts`) |
+| `npm run probe -- openai_platform` | `OPENAI_ADMIN_KEY` 환경변수(선택: `OPENAI_MONTHLY_CREDIT_USD`, `OPENAI_PROJECT_ID`)로 실제 Costs API를 한 번 조회 |
 | `npm run probe -- claude_platform` | `ANTHROPIC_ADMIN_KEY` 환경변수로 실제 cost report를 조회 |
 | `npm run probe -- <provider>` | 환경변수의 API 키로 실제 API를 호출해 어댑터 결과를 출력 (`--help` 참고) |
 | `npm run typecheck` | 타입 검사 |
@@ -200,7 +203,7 @@ Claude Platform(Anthropic API) 조직의 월간 사용액을 구독 계정과 �
 - 데이터 출처는 Anthropic **Usage & Cost Admin API**의 `GET /v1/organizations/cost_report`입니다(공식 문서 기준, GET-only). 확장의 allowlist는 `api.anthropic.com`에서 이 경로만 허용하고 추론 API(`/v1/messages` 등)와 나머지 경로는 계속 차단합니다.
 - 인증은 세 종류 중 하나입니다: (1) **Admin API 키**(`sk-ant-admin01-...`) — Claude Console의 Settings → Admin keys에서 조직 admin이 발급(최초 1회 표시), (2) **워크스페이스에 묶이지 않은 개인(조직) API 키**(`sk-ant-api...`) — Console → Settings → API Keys의 조직 스코프 키, (3) org:admin OAuth 토큰. **워크스페이스에 묶인 API 키는 사용량 조회 권한이 없어 401로 거부됩니다.** 조직 없는 개인 계정은 Admin API 계열을 아예 쓸 수 없습니다(공식 문서 명시).
 - 왜 일반 API 키만으로 안 되는 경우가 있나요: 사용량·지출 데이터는 `/v1/organizations/` 네임스페이스(Admin 계열)에만 있고, 키 스코프에 따라 접근이 갈립니다. 추론 API 응답의 `anthropic-ratelimit-*` 헤더는 요청/토큰 한도만 담고 지출(USD)은 없으며, `count_tokens` 같은 무료 호출도 POST라 이 확장의 GET-only 정책과 맞지 않아 사용하지 않습니다.
-- 사용량은 UTC 달력 기준 이번달(1일 00:00 UTC ~) 합계이고 5분 정도 지연 후 반영됩니다. 월 한도는 설정값(기본 $200)이며 매월 1일(UTC)에 초기화되고 이월되지 않습니다. 0으로 두면 한도 없이 사용량만 표시합니다.
+- 사용량은 UTC 달력 기준 이번달(1일 00:00 UTC ~) 합계이고 5분 정도 지연 후 반영됩니다. 월 한도는 설정값(기본 $200)이며 충전일(옵션 "충전일", 기본 매월 17일 UTC)마다 초기화되고 이월되지 않습니다. 충전일 구간은 [이번 달 충전일, 다음 달 충전일)이며 오늘이 충전일 전이면 지난달 충전일부터입니다. 충전일을 비우면 달력 월(1일 UTC) 기준이고, "부여 시작일/만료일(종료일 미포함)"이 오늘을 덮으면 그 기간이 우선합니다. 라벨은 `이번 주기 (매달 17일, UTC)`입니다. 0으로 두면 한도 없이 사용량만 표시합니다.
 - **claude.ai 구독 계정의 Extra usage와는 다른 값이며 합산되지 않습니다.** 구독 사용률은 Claude 카드에, API 사용액은 이 항목에 각각 표시됩니다.
 - 한계: 비용 엔드포인트는 Priority Tier 비용을 포함하지 않습니다(공식 문서 명시). 휴대폰 동기화 payload에도 이 항목이 포함되며 API 키는 전송되지 않습니다.
 - 웹 콘솔 값과 차이가 날 때(v0.2.7 조사): 요청 범위(UTC 월 시작~다음 달 시작), `limit=31`(문서 최대이자 한 달 일수 이상), 센트 십진 문자열의 USD 환산(`/100`), `has_more`/`next_page` 페이지네이션은 공식 Cost API 레퍼런스와 맞는 것을 확인했고 코드에서 확정되는 오류는 없었습니다. 차이 후보: Priority Tier 비용은 이 엔드포인트에 없음, 키가 속한 조직·워크스페이스가 웹에서 보는 것과 다름, UTC 월 경계, 웹 숫자가 사용액이 아닌 잔액·크레딧인 경우, 반영 지연(약 5분). 웹 콘솔의 실제 숫자는 아직 확인하지 못했습니다. 비교 방법: `ANTHROPIC_ADMIN_KEY` 환경변수에 키를 넣고 `npm run claude-cost -- 2026-10`을 실행하면 같은 읽기 전용 GET으로 UTC 월 합계를 일별·비용 종류별·워크스페이스별·모델별로 나눠 출력합니다(키는 출력하지 않음). 그 합계를 콘솔 Cost 페이지의 같은 UTC 월·전체 워크스페이스 값과 비교해 주세요.
@@ -219,3 +222,15 @@ Claude Platform(Anthropic API) 조직의 월간 사용액을 구독 계정과 �
 - 사이드 패널 위치(좌/우)는 확장이 정할 수 없고 Chrome 설정을 따릅니다.
 - 검증 범위: 타입체크, 단위 테스트 476개, 빌드는 통과했습니다. 사이드 패널은 임시 프로필 Chrome 156과 Aside에서 직접 열어 확인했으나 v0.2.0 빌드였고, v0.2.1은 Aside에서 다시 로드해 로드와 릴레이 전송 유지까지만 확인했습니다. Claude Platform 사용량 조회는 공식 문서 기준으로 구현했고 모의 응답 테스트만 통과했으며 실제 Admin 키로 실서버 조회한 적은 없습니다. 확장 -> 릴레이 전송(HTTP 200, 수신 시각이 1분 간격으로 전진)과 릴레이가 서빙하는 폰 화면의 390/375/360/430px 폭 렌더링은 헤드리스 Chrome으로 확인했습니다. 실제 iPhone에서 Tailscale을 거친 확인, 그리고 로그인 세션 보호가 실제 Claude/ChatGPT 계정에서 접속 불능을 해소하는지는 확인하지 못했습니다.
 - 같은 사이트에 접속하는 다른 확장(예: 사용량 추적류)도 같은 계정에 요청을 보낼 수 있어, 접속 문제가 계속되면 함께 점검해야 합니다.
+
+## OpenAI Platform (API) 비용
+
+OpenAI Platform(API) 조직의 비용을 ChatGPT 구독과 별개로 표시합니다.
+
+- 데이터 출처는 **Organization Costs API** `GET https://api.openai.com/v1/organization/costs`입니다(`start_time`, `end_time`, `bucket_width=1d`, 선택 `project_ids`; 공식 레퍼런스: developers.openai.com/api/reference/typescript/resources/admin/subresources/organization/subresources/usage/methods/costs). GET만 사용하며 allowlist는 `api.openai.com`에서 이 경로만 허용합니다.
+- 인증은 **Admin API 키**(`sk-admin-...`, platform.openai.com → Settings → Organization → Admin keys, 조직 owner 권한)를 `Authorization: Bearer`로 보냅니다. Admin 키는 비관리 엔드포인트에는 쓸 수 없고, 일반 프로젝트 키는 이 엔드포인트에서 거부됩니다. 옵션의 "Admin API 키"에 입력하며 저장 방식은 다른 API 키 제공업체와 같습니다(브라우저 저장소, 휴대폰 payload에는 포함되지 않음).
+- 집계 기준은 UTC 달력 월입니다(버킷이 UTC 일 단위). 사용액은 이번 달 1일 00:00 UTC부터 합산하고, 오늘·이번주(설정의 주 시작 요일 기준)·이번달 열과 이번 달 일별 막대 추이를 함께 보여 줍니다. 오늘 버킷이 아직 없으면 0으로 만들지 않고 `-`로 표시합니다.
+- **월 크레딧은 설정값입니다(옵션 "월 크레딧 (USD)").** 비워 두면(기본) 한도·남은 크레딧을 추측하지 않고 "미설정"으로 표시하며 사용액만 보여 줍니다. 값을 입력하면 `남은 크레딧 = 월 크레딧 − 이번 달 사용액`(0 미만이면 0)이며 매월 1일(UTC)에 초기화되고 이월하지 않는 것으로 계산합니다. 실제 선불 잔액을 읽는 공식 API는 사용하지 않으므로 청구 화면의 잔액과 다를 수 있습니다.
+- "프로젝트 ID"(선택)를 입력하면 해당 프로젝트 비용만 조회하고, 비우면 조직 전체입니다.
+- 일별 추이는 `kind: 'daily_cost'` 창(라벨 = `YYYY-MM-DD`, `resetsAt` 없음)으로 전달되어 휴대폰 릴레이의 payload 스키마를 바꾸지 않습니다. 수집 주기는 다른 API 제공업체와 같이 기본·최소 1분입니다.
+- 한계: Costs API 값은 정산 반영 지연이 있을 수 있고 크레딧·환급·세금 처리는 웹 콘솔과 다를 수 있습니다. 키가 없거나 거부되면 기존 값을 유지한 채 오류 상태로 표시합니다.

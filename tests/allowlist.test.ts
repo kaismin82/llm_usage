@@ -21,9 +21,12 @@ const allowed = [
   'https://gw.example.com/litellm/spend/logs',
   'https://api.anthropic.com/v1/organizations/cost_report?starting_at=2026-10-01T00%3A00%3A00Z&limit=31',
   'https://api.anthropic.com/v1/organizations/usage_report/messages?starting_at=2026-10-28T00%3A00%3A00Z&bucket_width=1h',
+  'https://api.openai.com/v1/organization/costs?start_time=1793491200&bucket_width=1d&limit=60',
 ];
 
 const blocked = [
+  'https://api.openai.com/v1/chat/completions',
+  'https://api.openai.com/v1/organization/admin_api_keys',
   'https://chatgpt.com/backend-api/wham/usage/credit-usage-events/consume',
   'https://chatgpt.com/backend-api/wham/credits/purchase',
   'https://chatgpt.com/backend-api/wham/rate-limit-reset-credits/consume',

@@ -31,6 +31,9 @@ export function validateProviderSettings(
   if (id === 'claude_platform' && s.enabled && !s.apiKey) {
     return 'Admin API 키를 입력해주세요.';
   }
+  if (id === 'openai_platform' && s.enabled && !s.apiKey) {
+    return 'Admin API 키를 입력해주세요.';
+  }
   if (id === 'litellm') {
     if (s.enabled && !s.baseUrl) {
       return 'Base URL을 입력해주세요.';
@@ -125,11 +128,12 @@ export const PROVIDER_DISPLAY: Record<ProviderId, string> = {
   litellm: 'LiteLLM',
   openrouter: 'OpenRouter',
   claude_platform: 'Claude Platform (API)',
+  openai_platform: 'OpenAI Platform (API)',
 };
 
 export const PROVIDER_ORDER: ProviderId[] = [
   'claude', 'chatgpt', 'zai', 'poe', 'litellm', 'openrouter',
-  'claude_platform',
+  'claude_platform', 'openai_platform',
 ];
 
 export function needsSessionLogin(id: ProviderId): boolean {

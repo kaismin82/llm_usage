@@ -7,6 +7,7 @@ import { chatgptAdapter } from '../src/providers/chatgpt';
 import { claudeAdapter } from '../src/providers/claude';
 import { claudePlatformAdapter } from '../src/providers/claude-platform';
 import { litellmAdapter } from '../src/providers/litellm';
+import { openaiPlatformAdapter } from '../src/providers/openai-platform';
 import { openrouterAdapter } from '../src/providers/openrouter';
 import { createPoeAdapter } from '../src/providers/poe';
 import type {
@@ -37,6 +38,7 @@ Environment variables:
   poe         POE_API_KEY
   openrouter  OPENROUTER_API_KEY       [OPENROUTER_MODE=key|management]
   litellm     LITELLM_BASE_URL  LITELLM_API_KEY  [LITELLM_MODE=user|admin] [LITELLM_HEADER=Authorization]
+  openai_platform  OPENAI_ADMIN_KEY  [OPENAI_MONTHLY_CREDIT_USD] [OPENAI_PROJECT_ID]  (Admin API key, sk-admin-...)
   claude      CLAUDE_SESSION_KEY       (value of the claude.ai 'sessionKey' cookie; Cloudflare often blocks non-browser clients)
   chatgpt     CHATGPT_ACCESS_TOKEN     [CHATGPT_ACCOUNT_ID]  (Bearer token from https://chatgpt.com/api/auth/session)
 
@@ -53,6 +55,15 @@ function planFor(id: ProviderId, env: NodeJS.ProcessEnv): Plan {
       return {
         missing: need('ANTHROPIC_ADMIN_KEY'),
         settings: { apiKey: env.ANTHROPIC_ADMIN_KEY },
+      };
+    case 'openai_platform':
+      return {
+        missing: need('OPENAI_ADMIN_KEY'),
+        settings: {
+          apiKey: env.OPENAI_ADMIN_KEY,
+          monthlyLimitUsd: env.OPENAI_MONTHLY_CREDIT_USD ? Number(env.OPENAI_MONTHLY_CREDIT_USD) : undefined,
+          projectId: env.OPENAI_PROJECT_ID,
+        },
       };
     case 'zai':
       return {
@@ -97,6 +108,8 @@ function adapterFor(id: ProviderId): ProviderAdapter {
       return claudeAdapter;
     case 'claude_platform':
       return claudePlatformAdapter;
+    case 'openai_platform':
+      return openaiPlatformAdapter;
     case 'chatgpt':
       return chatgptAdapter;
     case 'zai':

@@ -9,6 +9,7 @@ const MIN_INTERVALS: Record<ProviderId, number> = {
   litellm: 1,
   openrouter: 1,
   claude_platform: 1,
+  openai_platform: 1,
 };
 
 export function minIntervalFor(id: ProviderId): number {
@@ -29,6 +30,7 @@ export function defaultSettings(): AppSettings {
   providers.openrouter.mode = 'key';
   providers.litellm.mode = 'user';
   providers.claude_platform.monthlyLimitUsd = 200;
+  providers.claude_platform.cycleDay = 17;
   return {
     providers,
     timezone: 'Asia/Seoul',

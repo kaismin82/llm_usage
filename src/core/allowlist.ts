@@ -25,6 +25,8 @@ const FIXED_HOST_PATHS: Record<string, RegExp[]> = {
   'status.claude.com': [/^\/api\/v2\/(incidents|summary)\.json$/],
   // Anthropic Admin API: read-only cost and messages-usage reporting. Inference and every other path stay blocked.
   'api.anthropic.com': [/^\/v1\/organizations\/(cost_report|usage_report\/messages)$/],
+  // OpenAI Organization Costs API (Admin key): read-only spend report. Every other OpenAI path stays blocked.
+  'api.openai.com': [/^\/v1\/organization\/costs$/],
 };
 
 const LITELLM_SUFFIX =

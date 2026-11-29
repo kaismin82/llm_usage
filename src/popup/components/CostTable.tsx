@@ -42,9 +42,34 @@ function Partial({ w }: { w: UsageWindow | undefined }) {
   return w?.partial ? <sup class="partial" title="부분 데이터">*</sup> : null;
 }
 
+function Trend({ snap }: { snap: ProviderSnapshot }) {
+  const days = snap.windows.filter((w) => w.kind === 'daily_cost' && w.usedAmount != null);
+  if (days.length === 0) return null;
+  const max = Math.max(...days.map((d) => d.usedAmount as number));
+  return (
+    <div class="cost-trend" role="img" aria-label={`일별 비용 추이 ${days.length}일, 최대 ${formatUsd(max)}`}>
+      <span>일별 (UTC)</span>
+      <span class="trend-bars">
+        {days.map((d) => (
+          <span
+            class="trend-bar"
+            key={d.label}
+            title={`${d.label} ${formatUsd(d.usedAmount as number)}`}
+            style={{ height: `${max > 0 ? Math.max(4, Math.round(((d.usedAmount as number) / max) * 100)) : 4}%` }}
+          />
+        ))}
+      </span>
+      <span>최대 {formatUsd(max)}</span>
+    </div>
+  );
+}
+
 function Remaining({ snap, warn, crit }: { snap: ProviderSnapshot; warn: number; crit: number }) {
   const balance = snap.balance;
-  if (!balance) return <div class="remain"><span class="remain-none" title="잔액 정보 없음">-</span></div>;
+  if (!balance) {
+    const unset = snap.windows.some((w) => w.label.includes('크레딧 미설정'));
+    return <div class="remain"><span class="remain-none" title={unset ? '월 크레딧 미설정: 설정에서 입력하세요' : '잔액 정보 없음'}>{unset ? '미설정' : '-'}</span></div>;
+  }
 
   const hasLimit = balance.limit !== undefined && balance.limit > 0;
   const remainingPct = hasLimit ? Math.max(0, Math.min(100, (balance.amount / (balance.limit as number)) * 100)) : undefined;
@@ -128,6 +153,7 @@ export function CostTable({ providerIds, snapshots, settings, now }: Props) {
             <span class="num">{formatAmount(week)}<Partial w={week} /></span>
             <span class="num">{formatAmount(month)}<Partial w={month} /></span>
             <Remaining snap={snap} warn={warnPercent} crit={criticalPercent} />
+            <Trend snap={snap} />
           </div>
         );
       })}

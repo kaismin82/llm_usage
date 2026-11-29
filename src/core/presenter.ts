@@ -20,6 +20,7 @@ const PROVIDER_NAMES: Record<ProviderId, string> = {
   litellm: 'LiteLLM',
   openrouter: 'OpenRouter',
   claude_platform: 'Claude Platform',
+  openai_platform: 'OpenAI Platform',
 };
 
 const GRANT_COLOR = '#7e3af2';

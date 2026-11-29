@@ -8,6 +8,7 @@ const LETTERS: Record<ProviderId, string> = {
   litellm: 'L',
   openrouter: 'O',
   claude_platform: 'P',
+  openai_platform: 'A',
 };
 
 export function Avatar({ id }: { id: ProviderId }) {

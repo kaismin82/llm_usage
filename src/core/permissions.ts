@@ -25,6 +25,8 @@ export function originsFor(id: ProviderId, settings: ProviderSettings): string[]
       return ['https://openrouter.ai/*'];
     case 'claude_platform':
       return ['https://api.anthropic.com/*'];
+    case 'openai_platform':
+      return ['https://api.openai.com/*'];
     case 'litellm': {
       const pattern = litellmOriginPattern(settings.baseUrl);
       return pattern ? [pattern] : [];
