@@ -62,6 +62,13 @@ function CustomCard({ provider, snapshot, now, settings, error }: {
 }
 
 const isAntigravity = (p: CustomProviderConfig) => p.name.toLowerCase().startsWith('antigravity');
+// Antigravity order: Gemini 5 hours, Gemini 7 days, Claude/GPT 5 hours, Claude/GPT 7 days.
+const antigravityRank = (p: CustomProviderConfig) => {
+  const name = p.name.toLowerCase();
+  return (name.includes('gemini') ? 0 : 10) + (/5\s*(h|hour|시간)/.test(name) ? 0 : /7\s*(d|day|일)/.test(name) ? 1 : 2);
+};
+const byAntigravityOrder = (a: CustomProviderConfig, b: CustomProviderConfig) =>
+  Number(isAntigravity(b)) - Number(isAntigravity(a)) || (isAntigravity(a) ? antigravityRank(a) - antigravityRank(b) : 0);
 
 export function CustomProviderCards({ providers, snapshots, now, settings }: {
   readonly providers: readonly CustomProviderConfig[]; readonly snapshots: Record<string, CustomSnapshot>;
@@ -82,7 +89,7 @@ export function CustomProviderCards({ providers, snapshots, now, settings }: {
     }
   }, [providers, snapshots]);
   return <section aria-label="Custom providers">
-    {providers.filter((p) => p.enabled).sort((a, b) => Number(isAntigravity(b)) - Number(isAntigravity(a))).map((provider) => <CustomCard key={provider.id} provider={provider}
+    {providers.filter((p) => p.enabled).sort(byAntigravityOrder).map((provider) => <CustomCard key={provider.id} provider={provider}
       snapshot={snapshots[provider.id]} now={now} settings={settings} error={errors[provider.id]} />)}
   </section>;
 }

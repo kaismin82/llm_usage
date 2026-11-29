@@ -344,11 +344,16 @@
     const subscriptions = providers.filter((provider) => SUBSCRIPTIONS.includes(baseId(provider.id)));
     const customs = providers.filter((provider) => !BUILTINS.includes(baseId(provider.id)));
     const antigravity = (provider) => /^antigravity/i.test(provider.name);
+    // Antigravity order: Gemini 5 hours, Gemini 7 days, Claude/GPT 5 hours, Claude/GPT 7 days.
+    const antigravityRank = (provider) => {
+      const name = provider.name.toLowerCase();
+      return (name.includes('gemini') ? 0 : 10) + (/5\s*(h|hour|시간)/.test(name) ? 0 : /7\s*(d|day|일)/.test(name) ? 1 : 2);
+    };
     // Order: main subscriptions, labeled second accounts (Claude sub2), Antigravity, other custom providers.
     const cards = [
       ...subscriptions.filter((provider) => !provider.id.includes('#')),
       ...subscriptions.filter((provider) => provider.id.includes('#')),
-      ...customs.filter(antigravity),
+      ...customs.filter(antigravity).sort((a, b) => antigravityRank(a) - antigravityRank(b)),
       ...customs.filter((provider) => !antigravity(provider)),
     ];
     const costs = COSTS.map((id) => providers.find((provider) => baseId(provider.id) === id)).filter(Boolean);
