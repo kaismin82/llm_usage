@@ -75,7 +75,8 @@ export function SubscriptionCard({ snapshot, providerId, settings, now, titleSuf
   }
 
   const ok = snapshot.status === 'ok';
-  const dim = !ok || isStaleData(snapshot, settings);
+  const stale = ok && isStaleData(snapshot, settings);
+  const dim = !ok || stale;
   const grants = availableGrantCount(snapshot);
   const { warnPercent, criticalPercent } = settings;
 
@@ -105,6 +106,11 @@ export function SubscriptionCard({ snapshot, providerId, settings, now, titleSuf
         {snapshot.plan && <span class="plan">{snapshot.plan}</span>}
         <span class="spacer" />
         {grants > 0 && <span class="chip chip-grant">리셋권 {grants}</span>}
+        {stale && (
+          <span class="chip chip-stale" title={`마지막 성공 ${formatAgo(snapshot.fetchedAt, now)}`}>
+            오래된 수집 · {formatAgo(snapshot.fetchedAt, now)}
+          </span>
+        )}
         {!ok && (
           <span class={`chip chip-${snapshot.status}`} title={`마지막 성공 ${formatAgo(snapshot.fetchedAt, now)}`}>
             {STATUS_LABELS[snapshot.status] ?? snapshot.status}
