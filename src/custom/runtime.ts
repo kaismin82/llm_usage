@@ -1,7 +1,7 @@
 import { isCustomMessage } from './config';
 import { createCustomRunner } from './runner';
 import { createCustomStore } from './store';
-import { isUserIdle, onUserActive } from '../core/idle';
+import { onUserActive } from '../core/idle';
 
 export function registerCustomProviders(): void {
   const runner = createCustomRunner({
@@ -18,7 +18,8 @@ export function registerCustomProviders(): void {
     return true;
   });
   chrome.alarms.onAlarm.addListener((alarm) => {
-    if (alarm.name === 'tick') void isUserIdle().then((idle) => (idle ? undefined : runner.run()));
+    // Same as the built-in providers: scheduled collection keeps running while the browser is unattended.
+    if (alarm.name === 'tick') void runner.run();
   });
   chrome.runtime.onInstalled.addListener(() => { void runner.run(); });
   chrome.runtime.onStartup.addListener(() => { void runner.run(); });
