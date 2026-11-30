@@ -305,10 +305,10 @@ describe('claudePlatformAdapter', () => {
       }
     });
 
-    it('defaults the Claude Platform settings to the 17th and a $200 credit; other providers have no cycleDay', () => {
+    it('defaults the Claude Platform settings to the 17th and a $200 credit; OpenAI Platform defaults to the 30th; other providers have no cycleDay', () => {
       const providers = defaultSettings().providers;
       expect(providers.claude_platform).toMatchObject({ cycleDay: 17, monthlyLimitUsd: 200 });
-      expect(providers.openai_platform.cycleDay).toBeUndefined();
+      expect(providers.openai_platform.cycleDay).toBe(30);
       expect(providers.openrouter.cycleDay).toBeUndefined();
     });
   });

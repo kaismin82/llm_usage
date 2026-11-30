@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { openaiPlatformAdapter } from '../src/providers/openai-platform';
-import { makeCtx } from './helpers';
+import { makeCtx as makeBaseCtx } from './helpers';
+import { defaultSettings } from '../src/core/settings';
+
+// Default settings carry the owner's cycleDay (30); the suites above exercise the calendar month unless a test opts in.
+const makeCtx = (opts: Parameters<typeof makeBaseCtx>[0]) => makeBaseCtx({ ...opts, providerSettings: { cycleDay: undefined, ...opts.providerSettings } });
 
 const COSTS = 'https://api.openai.com/v1/organization/costs';
 // 2026-11-16 is a Monday (UTC); the month started on a Sunday, so the week starts inside the month.
@@ -85,6 +89,49 @@ describe('openaiPlatformAdapter', () => {
     expect(ctx.calls[0].url).toContain('start_time=' + sec('2026-11-30T00:00:00Z'));
     expect(snapshot.windows.find((window) => window.kind === 'month')?.usedAmount).toBe(3);
     expect(snapshot.windows.find((window) => window.kind === 'week')?.usedAmount).toBe(8);
+  });
+
+  describe('recurring credit cycle (cycleDay)', () => {
+    const run = async (nowIso: string, cycleDay: number | undefined) => {
+      const ctx = makeCtx({
+        provider: 'openai_platform', now: new Date(nowIso), providerSettings: { apiKey: 'k', monthlyLimitUsd: 100, cycleDay },
+        routes: [{ match: COSTS, reply: { json: body([]) } }],
+      });
+      const snapshot = await openaiPlatformAdapter.fetchSnapshot(ctx);
+      return { url: ctx.calls[0].url, month: snapshot.windows.find((window) => window.kind === 'month') };
+    };
+
+    it('defaults to the 30th for OpenAI Platform', () => {
+      expect(defaultSettings().providers.openai_platform.cycleDay).toBe(30);
+    });
+
+    it('resets on the 30th: before it the cycle began last month, from it the cycle ends next month', async () => {
+      const before = await run('2026-11-29T12:00:00Z', 30);
+      expect(before.url).toContain('start_time=' + sec('2026-10-30T00:00:00Z'));
+      expect(before.month?.resetsAt).toBe('2026-11-30T00:00:00.000Z');
+      const on = await run('2026-11-30T00:00:00Z', 30);
+      expect(on.url).toContain('start_time=' + sec('2026-11-30T00:00:00Z'));
+      expect(on.month?.resetsAt).toBe('2026-12-30T00:00:00.000Z');
+      expect(on.month?.label).toContain('30');
+    });
+
+    it('lands on the last day of months shorter than the cycle day', async () => {
+      const feb = await run('2026-02-10T00:00:00Z', 30);
+      expect(feb.url).toContain('start_time=' + sec('2026-01-30T00:00:00Z'));
+      expect(feb.month?.resetsAt).toBe('2026-02-28T00:00:00.000Z');
+      const afterFeb = await run('2026-02-28T00:00:00Z', 30);
+      expect(afterFeb.month?.resetsAt).toBe('2026-03-30T00:00:00.000Z');
+      const newYear = await run('2027-01-05T00:00:00Z', 30);
+      expect(newYear.url).toContain('start_time=' + sec('2026-12-30T00:00:00Z'));
+      expect(newYear.month?.resetsAt).toBe('2027-01-30T00:00:00.000Z');
+    });
+
+    it('keeps the calendar month when cycleDay is unset or invalid', async () => {
+      for (const cycleDay of [undefined, 0, 32, 17.5]) {
+        const { month } = await run('2026-11-16T00:00:00Z', cycleDay);
+        expect(month?.resetsAt).toBe('2026-12-01T00:00:00.000Z');
+      }
+    });
   });
 
   it('scopes to a project and follows pagination', async () => {

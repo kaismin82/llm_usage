@@ -31,6 +31,7 @@ export function defaultSettings(): AppSettings {
   providers.litellm.mode = 'user';
   providers.claude_platform.monthlyLimitUsd = 200;
   providers.claude_platform.cycleDay = 17;
+  providers.openai_platform.cycleDay = 30;
   return {
     providers,
     timezone: 'Asia/Seoul',

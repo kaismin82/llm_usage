@@ -23,11 +23,18 @@ interface DayCost {
   usd: number;
 }
 
-function utcMonthBounds(now: Date): { start: Date; next: Date } {
-  return {
-    start: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)),
-    next: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)),
-  };
+/** Top-up day of `month` (0-based, may overflow into adjacent years); a day past the month's end lands on its last day. */
+function topUpMs(year: number, month: number, day: number): number {
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  return Date.UTC(year, month, Math.min(day, lastDay));
+}
+
+/** Credit cycle in UTC: [top-up day this month, top-up day next month), or the previous cycle before the top-up day. cycleDay unset/invalid = calendar month. */
+function cycleBounds(cycleDay: number | undefined, now: Date): { start: Date; next: Date } {
+  const day = cycleDay !== undefined && Number.isInteger(cycleDay) && cycleDay >= 1 && cycleDay <= 31 ? cycleDay : 1;
+  const year = now.getUTCFullYear();
+  const month = now.getUTCMonth() + (now.getTime() >= topUpMs(year, now.getUTCMonth(), day) ? 0 : -1);
+  return { start: new Date(topUpMs(year, month, day)), next: new Date(topUpMs(year, month + 1, day)) };
 }
 
 /** Start of the current week (UTC) for the configured week start (0 = Sunday, 1 = Monday). */
@@ -92,8 +99,9 @@ export const openaiPlatformAdapter: ProviderAdapter = {
       const creditUsd = ctx.providerSettings.monthlyLimitUsd !== undefined && ctx.providerSettings.monthlyLimitUsd > 0
         ? ctx.providerSettings.monthlyLimitUsd : undefined;
       const projectId = ctx.providerSettings.projectId?.trim();
-      // Billing cycle = UTC calendar month; the credit top-up is on the 1st, so nothing carries over in this model.
-      const { start, next } = utcMonthBounds(now);
+      // Billing cycle runs from one credit top-up day to the next (UTC); unset = the 1st. Nothing carries over in this model.
+      const cycleDay = ctx.providerSettings.cycleDay;
+      const { start, next } = cycleBounds(cycleDay, now);
       const weekStart = utcWeekStart(now, ctx.settings.weekStart);
       const fetchStart = new Date(Math.min(start.getTime(), weekStart.getTime()));
 
@@ -130,7 +138,7 @@ export const openaiPlatformAdapter: ProviderAdapter = {
 
       const monthWindow: UsageWindow = {
         kind: 'month',
-        label: '이번달 (UTC)' + (creditUsd === undefined ? ' · 월 크레딧 미설정' : ''),
+        label: (cycleDay === undefined ? '이번달 (UTC)' : `이번 주기 (매달 ${cycleDay}일, UTC)`) + (creditUsd === undefined ? ' · 월 크레딧 미설정' : ''),
         unit: 'usd',
         usedAmount: usedUsd,
         ...(creditUsd !== undefined ? { limitAmount: creditUsd, usedPercent: (usedUsd / creditUsd) * 100 } : {}),

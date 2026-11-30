@@ -128,7 +128,7 @@ export interface ProviderSettings {
   /** Claude Platform grant span (YYYY-MM-DD, UTC). When both are set and today is inside, the limit applies to this span instead of the month. */
   grantStart?: string;
   grantEnd?: string;
-  /** Claude Platform recurring credit cycle: day of month (1-28, UTC) the credit is topped up. Used when no grant span covers today; unset = calendar month. */
+  /** Recurring credit cycle: day of month (UTC) the credit is topped up. Claude Platform 1-28 (used when no grant span covers today); OpenAI Platform 1-31, a day past the month's end means its last day. Unset = calendar month. */
   cycleDay?: number;
   /** OpenAI Platform: restrict costs to this project (proj_...). Empty = whole organization. */
   projectId?: string;
