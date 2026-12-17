@@ -15,7 +15,7 @@ import { fetchUsage } from './claude-platform-usage-diagnose';
 const COST_URL = 'https://api.anthropic.com/v1/organizations/cost_report';
 const ANTHROPIC_VERSION = '2023-06-01';
 const MAX_PAGES = 4;
-const DEFAULT_LIMIT_USD = 200;
+const DEFAULT_LIMIT_USD = 100;
 const MAX_HOURLY_BUCKETS = 168;
 
 interface MonthBounds {

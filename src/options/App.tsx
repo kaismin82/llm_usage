@@ -484,7 +484,7 @@ export function App() {
                 class="input narrow"
                 min={0}
                 step={1}
-                value={ps.monthlyLimitUsd ?? 200}
+                value={ps.monthlyLimitUsd ?? 100}
                 onInput={(e) =>
                   updateProvider(id, {
                     monthlyLimitUsd: Math.max(0, Number((e.target as HTMLInputElement).value) || 0),

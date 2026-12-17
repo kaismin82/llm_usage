@@ -123,7 +123,7 @@ export interface ProviderSettings {
   showFiveHour?: boolean;
   orgId?: string;
   accountId?: string;
-  /** Monthly spend limit / credit in USD. Claude Platform defaults to 200 (0 hides it); OpenAI Platform has no default: unset = credit unknown. */
+  /** Monthly spend limit / credit in USD. Claude Platform defaults to 100 (0 hides it); OpenAI Platform has no default: unset = credit unknown. */
   monthlyLimitUsd?: number;
   /** Claude Platform grant span (YYYY-MM-DD, UTC). When both are set and today is inside, the limit applies to this span instead of the month. */
   grantStart?: string;
