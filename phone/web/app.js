@@ -2,7 +2,9 @@
   'use strict';
 
   const REFRESH_MS = 30_000;
-  const TIMEOUT_MS = 12_000;
+  // The public Funnel ingress can stall for 10+ seconds; allow 25 s per attempt and retry once.
+  const TIMEOUT_MS = 25_000;
+  const RETRY_DELAY_MS = 2_000;
   const STALE_MS = 15 * 60_000;
   const STORAGE_KEY = 'llm-usage.reader-token';
   const BUILTINS = ['claude', 'chatgpt', 'zai', 'openrouter', 'litellm', 'poe', 'claude_platform', 'openai_platform'];
@@ -24,6 +26,7 @@
   let snapshot = null;
   let checkedAt = null;
   let activeRequest = null;
+  let retrying = false;
   let refreshTimer = null;
   let generation = 0;
   let connectionError = '';
@@ -431,7 +434,11 @@
     let label = '릴레이 연결됨';
     let message = 'PC의 저장된 정보를 읽었습니다. 제공업체별 수집 시각을 확인하세요.';
     let state = 'ok';
-    if (activeRequest) {
+    if (activeRequest && retrying) {
+      label = '응답 지연 · 다시 시도 중';
+      message = '중계 경로가 느립니다. 한 번 더 확인합니다.';
+      state = '';
+    } else if (activeRequest) {
       label = '저장된 정보 확인 중';
       message = '제공업체에 새 조회를 요청하지 않습니다.';
       state = '';
@@ -478,8 +485,9 @@
 
   function cancelRequest() {
     generation += 1;
-    activeRequest?.controller.abort();
+    activeRequest?.controller?.abort();
     activeRequest = null;
+    retrying = false;
   }
 
   function clearSession(message = '') {
@@ -518,6 +526,33 @@
     }
   }
 
+  // One GET with its own deadline. Timeouts and network failures come back as { failure };
+  // a cancellation (new generation) or an unparsable body is thrown.
+  async function requestOnce(request) {
+    const controller = new AbortController();
+    request.controller = controller;
+    let timedOut = false;
+    const timeout = setTimeout(() => { timedOut = true; controller.abort(); }, TIMEOUT_MS);
+    try {
+      const response = await fetch('/api/snapshot', {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+        cache: 'no-store',
+        credentials: 'omit',
+        redirect: 'error',
+        signal: controller.signal,
+      });
+      const body = response.ok ? await response.json() : null;
+      return { status: response.status, ok: response.ok, body };
+    } catch (error) {
+      if (timedOut) return { failure: 'timeout' };
+      if (controller.signal.aborted || (error instanceof Error && error.name === 'SyntaxError')) throw error;
+      return { failure: 'network' };
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
   async function fetchSnapshot() {
     if (!token || activeRequest || document.hidden) return;
     clearTimer();
@@ -527,29 +562,33 @@
       scheduleRefresh();
       return;
     }
-    const request = { controller: new AbortController(), generation };
+    const request = { controller: null, generation };
     activeRequest = request;
-    let timedOut = false;
-    const timeout = setTimeout(() => { timedOut = true; request.controller.abort(); }, TIMEOUT_MS);
+    retrying = false;
     renderConnection();
     try {
-      const response = await fetch('/api/snapshot', {
-        method: 'GET',
-        headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
-        cache: 'no-store',
-        credentials: 'omit',
-        redirect: 'error',
-        signal: request.controller.signal,
-      });
+      let result = await requestOnce(request);
+      if (result.failure && request.generation === generation) {
+        retrying = true;
+        renderConnection();
+        await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+        if (request.generation !== generation) return;
+        result = await requestOnce(request);
+      }
       if (request.generation !== generation) return;
-      if (response.status === 401 || response.status === 403) {
+      if (result.failure) {
+        connectionError = result.failure === 'timeout'
+          ? '응답이 늦습니다(중계 경로 지연). 두 번 기다렸지만 25초 안에 답이 없었습니다. 잠시 뒤 새로 고치세요.'
+          : '중계 경로에 연결하지 못했습니다(두 번 시도). 잠시 뒤 새로 고치고, 계속되면 PC와 Tailscale 연결을 확인하세요.';
+        return;
+      }
+      if (result.status === 401 || result.status === 403) {
         clearSession('읽기 키를 확인할 수 없습니다. 표시된 정보와 키를 지웠습니다. PC의 읽기 키로 다시 연결하세요.');
         $('reader-key').focus();
         return;
       }
-      if (!response.ok) throw new Error('relay_unavailable');
-      const next = validateEnvelope(await response.json());
-      if (request.generation !== generation || request.controller.signal.aborted) return;
+      if (!result.ok) throw new Error('relay_unavailable');
+      const next = validateEnvelope(result.body);
       snapshot = next;
       checkedAt = new Date().toISOString();
       connectionError = '';
@@ -557,14 +596,12 @@
       renderSnapshot();
     } catch (error) {
       if (request.generation !== generation) return;
-      if (request.controller.signal.aborted && !timedOut && document.hidden) return;
-      connectionError = timedOut ? '12초 안에 응답이 없었습니다. PC와 Tailscale 연결을 확인하세요.'
-        : error instanceof Error && (error.message === 'invalid_snapshot' || error.name === 'SyntaxError') ? '릴레이 응답 형식을 확인할 수 없습니다.'
-          : 'PC 릴레이에 연결하지 못했습니다. PC와 Tailscale 연결을 확인하세요.';
+      connectionError = error instanceof Error && (error.message === 'invalid_snapshot' || error.name === 'SyntaxError') ? '릴레이 응답 형식을 확인할 수 없습니다.'
+        : 'PC 릴레이가 정상 응답을 주지 않았습니다. PC와 Tailscale 연결을 확인하세요.';
     } finally {
-      clearTimeout(timeout);
       if (activeRequest === request) {
         activeRequest = null;
+        retrying = false;
         renderSnapshot();
         renderConnection();
         scheduleRefresh();
